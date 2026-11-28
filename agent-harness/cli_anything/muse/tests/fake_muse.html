@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Fake Muse (test fixture)</title>
+<style>[data-message-item], section { white-space: pre-line; }</style></head>
+<body>
+<!-- Mirrors the muse.ai markup the harness reads (mapped 2026-11-28). -->
+<nav>
+  <div data-testid="hatch-nav-artifact-73706163653a746f646f2d636c65616e7570"><button aria-label="Todo cleanup">T</button></div>
+  <div data-testid="hatch-dock-overflow-artifact-73706163653a6461696c792d62726965662d323032362d31312d3138"><button aria-label="Daily Brief 2026-11-18">D</button></div>
+</nav>
+<aside>
+  <div data-testid="hatch-thread-row">News<span data-testid="hatch-side-chat-unread-indicator"></span></div>
+  <div data-testid="hatch-thread-row" id="routine">Routine</div>
+</aside>
+<main>
+  <div role="log" aria-label="Chat messages" id="log">
+    <div data-message-item="true" data-message-id="m1" data-message-role="user">You:
+
+hello</div>
+    <div data-message-item="true" data-message-id="m2" data-message-role="assistant">Hi Tam.
+Copy response</div>
+  </div>
+  <textarea aria-label="Message" id="box" rows="1"></textarea>
+</main>
+<section data-testid="hatch-status-panel-sliding-surface">Mumu
+Connected
+2 scheduled tasks
+OpenAI Business Plan renewal reminder
+Dec 17, 9:40 am
+PR AOS EOI reminder
+Jan 29, 9:40 am
+See all scheduled tasks
+Today
+Find distance to Richmond
+Calculated 10.0 km
+</section>
+<script>
+  let n = 3;
+  const log = document.getElementById('log');
+  function add(role, text) {
+    const el = document.createElement('div');
+    el.dataset.messageItem = 'true';
+    el.dataset.messageId = 'm' + (n++);
+    el.dataset.messageRole = role;
+    el.innerText = text;
+    log.appendChild(el);
+    return el;
+  }
+  document.getElementById('routine').addEventListener('click', () => {
+    log.innerHTML = '';
+    add('assistant', 'Routine side chat');
+  });
+  document.getElementById('box').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const text = e.target.value;
+    e.target.value = '';
+    add('user', 'You:\n\n' + text);
+    // A short "working" note first, then a streamed answer, like Muse.
+    setTimeout(() => add('assistant', 'Checking now.'), 500);
+    setTimeout(() => {
+      const el = add('assistant', 'The');
+      const words = ['answer', 'is', '42.'];
+      let i = 0;
+      const t = setInterval(() => {
+        el.innerText += ' ' + words[i++];
+        if (i === words.length) clearInterval(t);
+      }, 700);
+    }, 1200);
+    window.__lastPrompt = text;
+  });
+</script>
+</body>
+</html>
