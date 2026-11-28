@@ -13,16 +13,12 @@
   <div data-testid="hatch-thread-row" id="routine">Routine</div>
 </aside>
 <main>
-  <div role="log" aria-label="Chat messages" id="log">
-    <div data-message-item="true" data-message-id="m1" data-message-role="user">You:
-
-hello</div>
-    <div data-message-item="true" data-message-id="m2" data-message-role="assistant">Hi Tam.
-Copy response</div>
-  </div>
+  <!-- Like muse.ai, history arrives ~1.2 s after the composer renders. -->
+  <div role="log" aria-label="Chat messages" id="log"></div>
   <textarea aria-label="Message" id="box" rows="1"></textarea>
 </main>
-<section data-testid="hatch-status-panel-sliding-surface">Mumu
+<section data-testid="hatch-status-panel-sliding-surface"></section>
+<template id="panel">Mumu
 Connected
 2 scheduled tasks
 OpenAI Business Plan renewal reminder
@@ -33,10 +29,20 @@ See all scheduled tasks
 Today
 Find distance to Richmond
 Calculated 10.0 km
-</section>
+</template>
 <script>
   let n = 3;
   const log = document.getElementById('log');
+  setTimeout(() => {
+    log.insertAdjacentHTML('afterbegin',
+      '<div data-message-item="true" data-message-id="m1" data-message-role="user">You:\n\nhello</div>' +
+      '<div data-message-item="true" data-message-id="m2" data-message-role="assistant">Hi Tam.\nCopy response</div>');
+  }, 1200);
+  // The agent panel also fills in late.
+  setTimeout(() => {
+    document.querySelector('[data-testid="hatch-status-panel-sliding-surface"]').textContent =
+      document.getElementById('panel').innerHTML.trim();
+  }, 1500);
   function add(role, text) {
     const el = document.createElement('div');
     el.dataset.messageItem = 'true';

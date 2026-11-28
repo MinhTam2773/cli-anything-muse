@@ -106,6 +106,24 @@ def _messages(page: Any) -> list[parse.Message]:
     return parse.parse_messages(page.evaluate(EXTRACT_MESSAGES_JS, SELECTORS["message_item"]))
 
 
+def _wait_for_history(page: Any, timeout_s: float = 15.0, poll_ms: int = 1000, stable_polls: int = 3) -> list[parse.Message]:
+    """Muse renders the composer first and loads chat history a moment later.
+
+    Wait until the message count has stopped changing, so a snapshot taken
+    before sending is the real history, not an empty list.
+    """
+    counts: list[int] = []
+    msgs: list[parse.Message] = []
+    deadline = time.time() + timeout_s
+    while time.time() < deadline:
+        msgs = _messages(page)
+        counts.append(len(msgs))
+        if len(counts) > stable_polls and counts[-1] > 0 and len(set(counts[-(stable_polls + 1):])) == 1:
+            break
+        page.wait_for_timeout(poll_ms)
+    return msgs
+
+
 def _open_side_chat(page: Any, name: str) -> None:
     rows = page.locator(SELECTORS["side_chat_row"]).filter(has_text=name)
     if rows.count() == 0:
@@ -136,7 +154,7 @@ def status(profile_dir=None, browser_channel=None) -> dict[str, Any]:
             _open_chat(page, timeout_ms=20000)
         except NotSignedIn:
             return {"signed_in": False}
-        return {"signed_in": True, "messages_visible": len(_messages(page))}
+        return {"signed_in": True, "messages_visible": len(_wait_for_history(page))}
 
 
 def history(limit: int = 10, side_chat: str | None = None, profile_dir=None, browser_channel=None) -> list[dict]:
@@ -144,7 +162,7 @@ def history(limit: int = 10, side_chat: str | None = None, profile_dir=None, bro
         _open_chat(page)
         if side_chat:
             _open_side_chat(page, side_chat)
-        msgs = _messages(page)
+        msgs = _wait_for_history(page)
         return [m.to_dict() for m in msgs[-limit:]]
 
 
@@ -154,53 +172,98 @@ def ask(
     timeout_s: int = 180,
     poll_s: float = 2.0,
     stable_polls: int = 3,
+    send_timeout_s: float = 20.0,
     profile_dir=None,
     browser_channel=None,
 ) -> dict[str, Any]:
-    """Send `prompt` (already wrapped by safety.wrap_prompt) and wait for Mumu's full reply."""
+    """Send `prompt` (already wrapped by safety.wrap_prompt) and wait for Mumu's full reply.
+
+    Only assistant messages that come after our own sent message count as the
+    reply, so old history that loads late is never mistaken for an answer.
+    """
     with browser_session(profile_dir, browser_channel=browser_channel) as page:
         _open_chat(page)
         if side_chat:
             _open_side_chat(page, side_chat)
-        before = {m.id for m in _messages(page)}
+        before = {m.id for m in _wait_for_history(page)}
         box = page.locator(SELECTORS["composer"])
         box.click()
         box.fill(prompt)
         box.press("Enter")
+
+        # Confirm our message actually landed in the chat.
+        sent_at = None
+        send_deadline = time.time() + send_timeout_s
+        while time.time() < send_deadline:
+            page.wait_for_timeout(500)
+            sent_at = parse.find_sent_prompt(_messages(page), prompt, before)
+            if sent_at is not None:
+                break
+        if sent_at is None:
+            raise RuntimeError(
+                f"the prompt did not appear in the chat within {send_timeout_s:.0f}s; it may not have been sent"
+            )
 
         seen: list[str] = []
         deadline = time.time() + timeout_s
         replies: list[parse.Message] = []
         while time.time() < deadline:
             page.wait_for_timeout(int(poll_s * 1000))
-            replies = parse.new_assistant_messages(before, _messages(page))
+            replies = parse.replies_after_prompt(_messages(page), prompt, before)
             seen.append("\n\n".join(m.text for m in replies))
             if parse.reply_is_settled(seen, stable_polls):
                 break
         else:
             return {"complete": False, "reply": seen[-1] if seen else "", "messages": [m.to_dict() for m in replies],
-                    "note": f"Reply still changing after {timeout_s}s; read it later with: chat history"}
+                    "note": f"Reply still changing after {timeout_s}s; read it later with: chat latest"}
         return {"complete": True, "reply": seen[-1], "messages": [m.to_dict() for m in replies]}
 
 
 def side_chats(profile_dir=None, browser_channel=None) -> list[dict]:
     with browser_session(profile_dir, browser_channel=browser_channel) as page:
         _open_chat(page)
+        page.wait_for_timeout(1500)
         return page.evaluate(EXTRACT_SIDE_CHATS_JS, SELECTORS["side_chat_row"])
 
 
-def tasks(profile_dir=None, browser_channel=None) -> dict[str, Any]:
+def tasks(profile_dir=None, browser_channel=None, timeout_s: float = 15.0) -> dict[str, Any]:
+    """Read the agent panel. It renders empty at first and fills in a few seconds later."""
     with browser_session(profile_dir, browser_channel=browser_channel) as page:
         _open_chat(page)
-        page.wait_for_timeout(1500)
-        text = page.evaluate(EXTRACT_STATUS_PANEL_JS, SELECTORS["status_panel"])
+        text = None
+        deadline = time.time() + timeout_s
+        while time.time() < deadline:
+            text = page.evaluate(EXTRACT_STATUS_PANEL_JS, SELECTORS["status_panel"])
+            if text and parse.panel_looks_loaded(text):
+                break
+            page.wait_for_timeout(1000)
         result = parse.parse_status_panel(text)
         if text is None:
-            result["note"] = "Status panel is closed. Open the agent panel on muse.ai once; it stays open."
+            result["note"] = "Agent panel not found. Open the agent panel on muse.ai once (it stays open), then retry."
+        elif not parse.panel_looks_loaded(text):
+            result["note"] = "Agent panel found but empty after waiting. It may be collapsed; open it on muse.ai and retry."
         return result
 
 
 def spaces(profile_dir=None, browser_channel=None) -> list[dict]:
     with browser_session(profile_dir, browser_channel=browser_channel) as page:
         _open_chat(page)
+        page.wait_for_timeout(1500)
         return parse.parse_spaces(page.evaluate(EXTRACT_SPACES_JS, SELECTORS["space_nav"]))
+
+
+def debug_counts(profile_dir=None, browser_channel=None, wait_s: float = 8.0) -> dict[str, Any]:
+    """Counts per selector over a few seconds (no message content), for fixing selectors."""
+    with browser_session(profile_dir, browser_channel=browser_channel) as page:
+        _open_chat(page)
+        samples = []
+        deadline = time.time() + wait_s
+        while time.time() < deadline:
+            panel = page.evaluate(EXTRACT_STATUS_PANEL_JS, SELECTORS["status_panel"])
+            samples.append({
+                "t": round(wait_s - (deadline - time.time()), 1),
+                **{k: page.locator(v).count() for k, v in SELECTORS.items() if k != "login_button"},
+                "status_panel_text_len": None if panel is None else len(panel),
+            })
+            page.wait_for_timeout(2000)
+        return {"url": page.url, "samples": samples}

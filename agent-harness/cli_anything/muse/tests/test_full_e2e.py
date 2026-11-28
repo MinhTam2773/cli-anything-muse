@@ -49,6 +49,16 @@ class TestFakeMuse:
         assert r["reply"] == "Checking now.\n\nThe answer is 42."
         assert [m["role"] for m in r["messages"]] == ["assistant", "assistant"]
 
+    def test_ask_ignores_late_loading_history(self, fake_env):
+        # Regression: on the live page, history loads after the composer, and the
+        # first version returned the old chat as the "reply".
+        r = browser.ask("ping", timeout_s=30, poll_s=0.5, stable_polls=3, **fake_env)
+        texts = [m["text"] for m in r["messages"]]
+        assert "Hi Tam." not in texts and r["reply"].endswith("42.")
+
+    def test_status_counts_history(self, fake_env):
+        assert browser.status(**fake_env)["messages_visible"] == 2
+
     def test_ask_times_out_cleanly(self, fake_env):
         r = browser.ask("hi", timeout_s=1, poll_s=0.5, stable_polls=5, **fake_env)
         assert r["complete"] is False and "note" in r

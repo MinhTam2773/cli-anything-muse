@@ -42,3 +42,13 @@ Totals: 31 passed, 3 skipped (live).
 ### Coverage notes
 - The live tests have not run yet. They need Tam's saved login on their own machine.
 - If Muse changes its markup, the fake page will still pass while the live tests fail. When the live tests fail, update `core/selectors.py` and `fake_muse.html` together.
+
+## Round 2: live smoke test fixes (2026-11-28)
+
+The first live run on Tam's PC found two problems:
+1. **`chat ask` returned old chat messages instead of the reply.** muse.ai renders the composer before chat history, so the "before" snapshot was empty and the old history counted as new. Fix: wait for history to stop loading before the snapshot, confirm our own message appeared, and take only the assistant messages after it (`parse.find_sent_prompt` / `replies_after_prompt`).
+2. **`tasks` came back empty.** The agent panel renders empty and fills in later. Fix: poll until the panel text mentions scheduled tasks or Today, and return a note if it never does.
+
+The fake page now loads history and the panel late, to reproduce both bugs. New tests: 5 unit tests and 2 browser regression tests. A new `debug` command counts matches for each selector over time, without reading any message content.
+
+Full suite: 38 passed, 3 skipped (live).

@@ -89,6 +89,13 @@ def selectors():
     emit(selector_report())
 
 
+@cli.command()
+@click.option("--wait", "wait_s", default=8.0, show_default=True, help="Seconds to sample.")
+def debug(wait_s):
+    """Count matches for each selector over time (no message content). Use when a command returns nothing."""
+    emit(_run(browser.debug_counts, wait_s=wait_s))
+
+
 # ----- auth -----
 
 @cli.group()

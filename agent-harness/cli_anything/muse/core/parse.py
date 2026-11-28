@@ -46,6 +46,36 @@ def new_assistant_messages(before_ids: set[str], messages: list[Message]) -> lis
     return [m for m in messages if m.role == "assistant" and m.id not in before_ids]
 
 
+def _prompt_key(prompt: str) -> str:
+    """A whitespace-normalized tail of the prompt, used to spot our own message."""
+    flat = " ".join((prompt or "").split())
+    return flat[-60:]
+
+
+def find_sent_prompt(messages: list[Message], prompt: str, before_ids: set[str]) -> int | None:
+    """Index of our just-sent user message, or None if it has not appeared yet."""
+    key = _prompt_key(prompt)
+    if not key:
+        return None
+    for i in range(len(messages) - 1, -1, -1):
+        m = messages[i]
+        if m.role == "user" and m.id not in before_ids and key in " ".join(m.text.split()):
+            return i
+    return None
+
+
+def replies_after_prompt(messages: list[Message], prompt: str, before_ids: set[str]) -> list[Message]:
+    """Assistant messages after our sent prompt. Empty until the prompt shows up."""
+    idx = find_sent_prompt(messages, prompt, before_ids)
+    if idx is None:
+        return []
+    return [m for m in messages[idx + 1:] if m.role == "assistant" and m.id not in before_ids]
+
+
+def panel_looks_loaded(text: str | None) -> bool:
+    return bool(text) and re.search(r"scheduled tasks?|\btoday\b", text, re.IGNORECASE) is not None
+
+
 def reply_is_settled(history: list[str], stable_polls: int = 3) -> bool:
     """True when the reply text has stopped changing for `stable_polls` polls.
 

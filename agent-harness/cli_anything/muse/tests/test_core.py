@@ -48,6 +48,44 @@ def test_new_assistant_messages_excludes_old_and_user():
     assert [m.id for m in parse.new_assistant_messages({"1"}, msgs)] == ["3"]
 
 
+# ----- replies_after_prompt (only what follows our own message) -----
+
+def _msgs(rows):
+    return parse.parse_messages([{"id": i, "role": r, "text": t} for i, r, t in rows])
+
+
+def test_old_history_is_never_the_reply():
+    # History that loaded late (ids not in `before`) must not count as the reply.
+    msgs = _msgs([("a", "assistant", "old piano search"), ("b", "user", "You:\n\n[guard]\n\nping?"),
+                  ("c", "assistant", "pong")])
+    assert [m.text for m in parse.replies_after_prompt(msgs, "[guard]\n\nping?", before_ids=set())] == ["pong"]
+
+
+def test_no_reply_until_prompt_appears():
+    msgs = _msgs([("a", "assistant", "old"), ("b", "assistant", "older")])
+    assert parse.replies_after_prompt(msgs, "ping?", set()) == []
+    assert parse.find_sent_prompt(msgs, "ping?", set()) is None
+
+
+def test_find_sent_prompt_ignores_old_identical_message():
+    msgs = _msgs([("a", "user", "ping?"), ("b", "assistant", "old"), ("c", "user", "ping?")])
+    assert parse.find_sent_prompt(msgs, "ping?", before_ids={"a"}) == 2
+
+
+def test_prompt_match_ignores_whitespace_changes():
+    long_prompt = safety.wrap_prompt("Reply with just the word: pong", allow_actions=False)
+    rendered = " ".join(long_prompt.split())  # the page may collapse newlines
+    msgs = _msgs([("x", "user", rendered), ("y", "assistant", "pong")])
+    assert parse.replies_after_prompt(msgs, long_prompt, set())[0].text == "pong"
+
+
+def test_panel_looks_loaded():
+    assert parse.panel_looks_loaded(PANEL)
+    assert not parse.panel_looks_loaded("")
+    assert not parse.panel_looks_loaded(None)
+    assert not parse.panel_looks_loaded("Mumu")
+
+
 # ----- reply_is_settled -----
 
 def test_settled_needs_enough_polls():
