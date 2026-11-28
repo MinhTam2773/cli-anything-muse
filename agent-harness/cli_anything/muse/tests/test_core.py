@@ -122,6 +122,14 @@ See all scheduled tasks
 Today
 Find distance to Richmond
 Calculated 10.0 km straight distance
+9:48 am
+Update kanban board
+11:24 am
+Yesterday
+Remove PS from image
+Edited the photo
+Cropped it
+6:06 pm
 """
 
 
@@ -131,7 +139,14 @@ def test_parse_status_panel():
     assert r["scheduled_count"] == 13
     assert r["scheduled"][0] == {"title": "ElevenLabs student plan cancellation reminder", "when": "Jan 28, 9:40 am"}
     assert len(r["scheduled"]) == 2
-    assert r["today"] == [{"title": "Find distance to Richmond", "detail": "Calculated 10.0 km straight distance"}]
+    assert r["scheduled_note"].startswith("Muse's panel shows the next 2 of 13")
+    assert r["today"] == [
+        {"title": "Find distance to Richmond", "detail": "Calculated 10.0 km straight distance",
+         "time": "9:48 am", "day": "Today"},
+        {"title": "Update kanban board", "detail": None, "time": "11:24 am", "day": "Today"},
+        {"title": "Remove PS from image", "detail": "Edited the photo Cropped it", "time": "6:06 pm",
+         "day": "Yesterday"},
+    ]
 
 
 def test_parse_status_panel_empty():
@@ -141,7 +156,12 @@ def test_parse_status_panel_empty():
 
 def test_parse_status_panel_dangling_title():
     r = parse.parse_status_panel("Mumu\nConnected\nToday\nOnly a title")
-    assert r["today"] == [{"title": "Only a title", "detail": None}]
+    assert r["today"] == [{"title": "Only a title", "detail": None, "time": None, "day": "Today"}]
+
+
+def test_day_header_formats():
+    r = parse.parse_status_panel("Mumu\nConnected\nToday\nA\n9:00 am\nWed, Nov 25\nB\n10:00 pm")
+    assert [(t["title"], t["day"]) for t in r["today"]] == [("A", "Today"), ("B", "Wed, Nov 25")]
 
 
 # ----- spaces -----

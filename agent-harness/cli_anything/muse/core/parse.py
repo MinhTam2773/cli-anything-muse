@@ -91,8 +91,23 @@ def reply_is_settled(history: list[str], stable_polls: int = 3) -> bool:
     return bool(tail[-1].strip()) and all(t == tail[-1] for t in tail)
 
 
+_TIME = re.compile(r"^\d{1,2}:\d{2}\s?(am|pm)$", re.IGNORECASE)
+_DAY = re.compile(
+    r"^(yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday"
+    r"|(mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+[a-z]{3,9}\s+\d{1,2}(,\s*\d{4})?"
+    r"|[a-z]{3,9}\s+\d{1,2}(,\s*\d{4})?)$",
+    re.IGNORECASE,
+)
+
+
 def parse_status_panel(text: str | None) -> dict:
-    """Split the right-hand status panel into agent, scheduled tasks and today's activity."""
+    """Split the right-hand status panel into agent, scheduled tasks and today's activity.
+
+    Scheduled rows are two lines (title, when). The panel shows only the next
+    few; `scheduled_count` is Muse's total. Activity rows are a title, zero or
+    more detail lines, then a time like "9:48 am", grouped under day headers
+    such as "Yesterday".
+    """
     result = {"agent": None, "state": None, "scheduled_count": None, "scheduled": [], "today": []}
     if not text:
         return result
@@ -102,7 +117,9 @@ def parse_status_panel(text: str | None) -> dict:
     if len(lines) > 1:
         result["state"] = lines[1]
     section = None
-    pending: str | None = None
+    pending: str | None = None  # scheduled: title waiting for its "when" line
+    buf: list[str] = []  # activity: lines of the current row
+    day = "Today"
     for ln in lines[2:]:
         m = re.match(r"^(\d+)\s+scheduled tasks?$", ln, re.IGNORECASE)
         if m:
@@ -110,21 +127,35 @@ def parse_status_panel(text: str | None) -> dict:
             section, pending = "scheduled", None
             continue
         if ln.lower() == "today":
-            section, pending = "today", None
+            section, pending, buf, day = "today", None, [], "Today"
             continue
         if ln.lower().startswith("see all"):
             continue
-        if section is None:
-            continue
-        if pending is None:
-            pending = ln
-        else:
-            key = "when" if section == "scheduled" else "detail"
-            result[section].append({"title": pending, key: ln})
-            pending = None
-    if pending is not None and section:
-        key = "when" if section == "scheduled" else "detail"
-        result[section].append({"title": pending, key: None})
+        if section == "scheduled":
+            if pending is None:
+                pending = ln
+            else:
+                result["scheduled"].append({"title": pending, "when": ln})
+                pending = None
+        elif section == "today":
+            if _TIME.match(ln):
+                if buf:
+                    result["today"].append({"title": buf[0], "detail": " ".join(buf[1:]) or None,
+                                            "time": ln, "day": day})
+                buf = []
+            elif not buf and _DAY.match(ln):
+                day = ln
+            else:
+                buf.append(ln)
+    if section == "scheduled" and pending is not None:
+        result["scheduled"].append({"title": pending, "when": None})
+    if buf:
+        result["today"].append({"title": buf[0], "detail": " ".join(buf[1:]) or None, "time": None, "day": day})
+    count = result["scheduled_count"]
+    if count is not None and count > len(result["scheduled"]):
+        result["scheduled_note"] = (
+            f"Muse's panel shows the next {len(result['scheduled'])} of {count} scheduled tasks."
+        )
     return result
 
 
