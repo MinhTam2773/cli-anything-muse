@@ -52,3 +52,9 @@ The first live run on Tam's PC found two problems:
 The fake page now loads history and the panel late, to reproduce both bugs. New tests: 5 unit tests and 2 browser regression tests. A new `debug` command counts matches for each selector over time, without reading any message content.
 
 Full suite: 38 passed, 3 skipped (live).
+
+## Round 3: live re-test (2026-11-28)
+
+Live on Tam's PC: `auth status` saw 37 messages. `chat ask` returned exactly "pong" as 1 message. `tasks` showed count 14 with 3 titles, but the activity rows were paired out of step.
+Fix: activity rows now end at a time line ("9:48 am") and carry their day header ("Yesterday"). `scheduled_note` explains that the panel lists only the next few tasks.
+Re-ran test_core.py plus the tasks browser test: 31 passed.

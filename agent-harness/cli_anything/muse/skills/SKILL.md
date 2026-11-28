@@ -27,7 +27,7 @@ Don't use it for coding, for anything in the second-brain vault (read that direc
 | `cli-anything-muse --json chat ask "<question>"` | Ask Mumu in the main chat and wait for the full reply. Add `--side-chat "<name>"` for a side chat and `--timeout 240` for long lookups. |
 | `cli-anything-muse --json chat latest` | Mumu's most recent reply. |
 | `cli-anything-muse --json chat history -n 10` | The last N messages (`--side-chat` works here too). |
-| `cli-anything-muse --json tasks` | Scheduled tasks and today's activity from the agent panel. |
+| `cli-anything-muse --json tasks` | Total scheduled tasks plus the next few shown in the agent panel (see `scheduled_note`), and today's activity with time and day. |
 | `cli-anything-muse --json side-chats` | Side chat names, each with an unread flag. |
 | `cli-anything-muse --json spaces` | Saved spaces, such as daily briefs and job posting lists. |
 | `cli-anything-muse --json auth status` | Check that the saved login still works. |
